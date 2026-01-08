@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="网页源代码下载器 - 支持静态和动态网站下载">
+  <title>网页源代码下载器</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <div class="logo">
+          <span class="logo-icon">⬇️</span>
+          <h1>网页源代码下载器</h1>
+        </div>
+        <div class="status-bar">
+          <span class="status-indicator" id="statusIndicator">
+            <span class="status-dot"></span>
+            <span id="statusText">就绪</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Sidebar Tabs -->
+      <nav class="sidebar">
+        <button class="nav-btn active" data-tab="download">
+          <span class="nav-icon">🌐</span>
+          <span>下载</span>
+        </button>
+        <button class="nav-btn" data-tab="tasks">
+          <span class="nav-icon">📋</span>
+          <span>任务</span>
+        </button>
+        <button class="nav-btn" data-tab="schedule">
+          <span class="nav-icon">⏰</span>
+          <span>定时</span>
+        </button>
+        <button class="nav-btn" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <!-- Content Area -->
+      <div class="content">
+        <!-- Download Tab -->
+        <section class="tab-content active" id="tab-download">
+          <div class="panel glass">
+            <h2 class="panel-title">添加下载任务</h2>
+            
+            <!-- URL Input -->
+            <div class="input-group">
+              <label for="urlInput">网页地址</label>
+              <div class="input-with-btn">
+                <input type="url" id="urlInput" placeholder="https://example.com" autocomplete="url">
+                <button class="btn btn-primary" id="addUrlBtn">添加</button>
+              </div>
+            </div>
+
+            <!-- Batch Input Toggle -->
+            <div class="toggle-group">
+              <label class="toggle">
+                <input type="checkbox" id="batchMode">
+                <span class="toggle-slider"></span>
+              </label>
+              <span>批量模式</span>
+            </div>
+
+            <!-- Batch URL Input -->
+            <div class="input-group batch-input" id="batchInputGroup" style="display: none;">
+              <label for="batchUrls">批量URL (每行一个)</label>
+              <textarea id="batchUrls" rows="6" placeholder="https://example1.com&#10;https://example2.com&#10;https://example3.com"></textarea>
+              <div class="batch-actions">
+                <button class="btn btn-outline" id="importFileBtn">📁 导入文件</button>
+                <input type="file" id="fileInput" accept=".txt,.csv" style="display: none;">
+              </div>
+            </div>
+
+            <!-- Download Options -->
+            <div class="options-section">
+              <h3 class="section-title">下载选项</h3>
+              
+              <div class="options-grid">
+                <div class="option-item">
+                  <label>输出格式</label>
+                  <select id="outputFormat">
+                    <option value="html">HTML 文件夹</option>
+                    <option value="mhtml">MHTML 单文件</option>
+                    <option value="zip">ZIP 压缩包</option>
+                  </select>
+                </div>
+
+                <div class="option-item">
+                  <label>渲染模式</label>
+                  <select id="renderMode">
+                    <option value="dynamic">动态渲染 (Playwright)</option>
+                    <option value="static">静态获取 (快速)</option>
+                  </select>
+                </div>
+
+                <div class="option-item">
+                  <label>超时时间 (秒)</label>
+                  <input type="number" id="timeout" value="30" min="5" max="120">
+                </div>
+
+                <div class="option-item">
+                  <label>下载深度</label>
+                  <input type="number" id="depth" value="1" min="1" max="5">
+                </div>
+              </div>
+
+              <!-- Resource Options -->
+              <div class="checkbox-group">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="includeImages" checked>
+                  <span>包含图片</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="includeCss" checked>
+                  <span>包含CSS</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="includeJs" checked>
+                  <span>包含JS</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="convertLinks" checked>
+                  <span>转换链接为绝对路径</span>
+                </label>
+              </div>
+
+              <!-- Advanced Options Toggle -->
+              <details class="advanced-options">
+                <summary>高级选项</summary>
+                <div class="advanced-content">
+                  <div class="input-group">
+                    <label for="userAgent">User-Agent</label>
+                    <input type="text" id="userAgent" placeholder="留空使用默认">
+                  </div>
+                  <div class="input-group">
+                    <label for="customHeaders">自定义 Headers (JSON)</label>
+                    <textarea id="customHeaders" rows="3" placeholder='{"Referer": "https://example.com"}'></textarea>
+                  </div>
+                  <div class="input-group">
+                    <label for="cookies">Cookies (JSON数组)</label>
+                    <textarea id="cookies" rows="3" placeholder='[{"name": "session", "value": "xxx"}]'></textarea>
+                  </div>
+                  <div class="input-group">
+                    <label for="proxy">代理服务器</label>
+                    <input type="text" id="proxy" placeholder="http://proxy:8080">
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <!-- Submit Button -->
+            <button class="btn btn-primary btn-large" id="startDownloadBtn">
+              <span class="btn-icon">▶️</span>
+              开始下载
+            </button>
+          </div>
+        </section>
+
+        <!-- Tasks Tab -->
+        <section class="tab-content" id="tab-tasks">
+          <div class="panel glass">
+            <div class="panel-header">
+              <h2 class="panel-title">下载任务</h2>
+              <button class="btn btn-outline btn-small" id="refreshTasksBtn">🔄 刷新</button>
+            </div>
+            
+            <div class="queue-status" id="queueStatus">
+              <div class="status-item">
+                <span class="status-label">队列中</span>
+                <span class="status-value" id="queuedCount">0</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">下载中</span>
+                <span class="status-value" id="runningCount">0</span>
+              </div>
+            </div>
+
+            <div class="task-list" id="taskList">
+              <div class="empty-state">
+                <span class="empty-icon">📭</span>
+                <p>暂无下载任务</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Schedule Tab -->
+        <section class="tab-content" id="tab-schedule">
+          <div class="panel glass">
+            <div class="panel-header">
+              <h2 class="panel-title">定时任务</h2>
+              <button class="btn btn-primary btn-small" id="addScheduleBtn">➕ 新建</button>
+            </div>
+
+            <div class="schedule-list" id="scheduleList">
+              <div class="empty-state">
+                <span class="empty-icon">📅</span>
+                <p>暂无定时任务</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- New Schedule Modal -->
+          <div class="modal" id="scheduleModal">
+            <div class="modal-content glass">
+              <div class="modal-header">
+                <h3>新建定时任务</h3>
+                <button class="modal-close" id="closeScheduleModal">×</button>
+              </div>
+              <div class="modal-body">
+                <div class="input-group">
+                  <label for="scheduleName">任务名称</label>
+                  <input type="text" id="scheduleName" placeholder="每日备份">
+                </div>
+                <div class="input-group">
+                  <label for="schedulePreset">时间预设</label>
+                  <select id="schedulePreset">
+                    <option value="">自定义</option>
+                    <option value="0 * * * *">每小时</option>
+                    <option value="0 0 * * *">每天 00:00</option>
+                    <option value="0 2 * * *">每天 02:00</option>
+                    <option value="0 8 * * *">每天 08:00</option>
+                    <option value="0 0 * * 0">每周日 00:00</option>
+                    <option value="0 0 1 * *">每月1日 00:00</option>
+                  </select>
+                </div>
+                <div class="input-group">
+                  <label for="scheduleCron">Cron 表达式</label>
+                  <input type="text" id="scheduleCron" placeholder="0 2 * * *">
+                  <span class="help-text">格式: 分 时 日 月 周</span>
+                </div>
+                <div class="input-group">
+                  <label for="scheduleUrls">URLs (每行一个)</label>
+                  <textarea id="scheduleUrls" rows="4" placeholder="https://example.com"></textarea>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button class="btn btn-outline" id="cancelScheduleBtn">取消</button>
+                <button class="btn btn-primary" id="saveScheduleBtn">保存</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings Tab -->
+        <section class="tab-content" id="tab-settings">
+          <div class="panel glass">
+            <h2 class="panel-title">设置</h2>
+            
+            <div class="settings-group">
+              <div class="setting-item">
+                <div class="setting-info">
+                  <label>最大并发下载数</label>
+                  <p class="setting-desc">同时进行的下载任务数量</p>
+                </div>
+                <input type="number" id="maxConcurrent" value="3" min="1" max="10" class="setting-input">
+              </div>
+
+              <div class="setting-item">
+                <div class="setting-info">
+                  <label>默认输出格式</label>
+                  <p class="setting-desc">新任务的默认保存格式</p>
+                </div>
+                <select id="defaultFormat" class="setting-input">
+                  <option value="html">HTML 文件夹</option>
+                  <option value="mhtml">MHTML 单文件</option>
+                  <option value="zip">ZIP 压缩包</option>
+                </select>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

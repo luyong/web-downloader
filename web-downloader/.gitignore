@@ -1,0 +1,46 @@
+# 依赖
+node_modules/
+.npm/
+.pnpm-store/
+
+# 运行时数据与下载产物
+server/data/*.db
+server/data/*.db-journal
+server/data/*.db-wal
+server/data/*.db-shm
+server/downloads/*
+!server/downloads/.gitkeep
+
+# 日志
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 环境变量与本地配置
+.env
+.env.*
+!.env.example
+
+# 构建/缓存
+dist/
+build/
+.cache/
+.tmp/
+*.tsbuildinfo
+
+# 编辑器与系统文件
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 其他
+coverage/
+*.local

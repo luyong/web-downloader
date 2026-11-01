@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { staticFetch } from './static-fetcher.js';
 import { playwrightFetch } from './playwright-fetcher.js';
 import { parseResources } from './resource-parser.js';
-import { rewriteLinks } from './link-rewriter.js';
+import { rewriteLinks, injectTargetUrlMeta } from './link-rewriter.js';
 import { formatAsHtml } from './formatters/html-formatter.js';
 import { formatAsMhtml } from './formatters/mhtml-formatter.js';
 import { formatAsZip } from './formatters/zip-formatter.js';
@@ -139,6 +139,9 @@ export class Downloader {
             if (convertLinks) {
                 finalHtml = rewriteLinks(finalHtml, url);
             }
+
+            // 标记原始下载地址，便于归档/离线页面自描述
+            finalHtml = injectTargetUrlMeta(finalHtml, url);
 
             onProgress(90);
 

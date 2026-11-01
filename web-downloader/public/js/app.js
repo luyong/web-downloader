@@ -28,6 +28,13 @@ const API = {
     deleteTask: (id) => API.request('DELETE', `/tasks/${id}`),
     downloadFile: (id) => `/api/download/${id}`,
 
+    // Groups
+    getGroups: (limit = 50) => API.request('GET', `/groups?limit=${limit}`),
+    getGroupTemplate: (groupId, includeAdvanced = false) => API.request(
+        'GET',
+        `/groups/${encodeURIComponent(groupId)}/template?includeAdvanced=${includeAdvanced ? 'true' : 'false'}`
+    ),
+
     // Schedules
     createSchedule: (data) => API.request('POST', '/schedules', data),
     getSchedules: () => API.request('GET', '/schedules'),
@@ -46,6 +53,12 @@ const state = {
     currentTab: 'download',
     tasks: [],
     schedules: [],
+    groups: [],
+    selectedGroupId: null,
+    groupTemplate: null,
+    groupTemplateBasic: null,
+    groupTemplateAdvanced: null,
+    groupIncludeAdvanced: false,
     settings: {
         maxConcurrent: 3
     },
@@ -71,6 +84,15 @@ const elements = {
     batchUrls: $('#batchUrls'),
     importFileBtn: $('#importFileBtn'),
     fileInput: $('#fileInput'),
+    importGroupBtn: $('#importGroupBtn'),
+    groupModal: $('#groupModal'),
+    closeGroupModal: $('#closeGroupModal'),
+    groupList: $('#groupList'),
+    groupAdvancedRow: $('#groupAdvancedRow'),
+    groupAdvanced: $('#groupAdvanced'),
+    groupPreviewHint: $('#groupPreviewHint'),
+    cancelGroupImportBtn: $('#cancelGroupImportBtn'),
+    confirmGroupImportBtn: $('#confirmGroupImportBtn'),
     outputFormat: $('#outputFormat'),
     renderMode: $('#renderMode'),
     timeout: $('#timeout'),
@@ -227,10 +249,15 @@ async function startDownload() {
     elements.startDownloadBtn.textContent = '添加中...';
 
     try {
-        const result = await API.createDownload({ urls, options });
+        const result = await API.createDownload({
+            urls,
+            options,
+            batch: elements.batchMode.checked
+        });
 
         if (result.success) {
-            showToast(`已添加 ${result.tasks.length} 个下载任务`, 'success');
+            const groupText = result.groupId ? `，组 ID: ${result.groupId}` : '';
+            showToast(`已添加 ${result.tasks.length} 个下载任务${groupText}`, 'success');
             elements.urlInput.value = '';
             elements.batchUrls.value = '';
 
@@ -369,6 +396,302 @@ async function deleteTask(id) {
 
 function downloadResult(id) {
     window.open(API.downloadFile(id), '_blank');
+}
+
+// =====================
+// Group Import Functions
+// =====================
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[char]));
+}
+
+function setBatchMode(enabled) {
+    elements.batchMode.checked = enabled;
+    elements.batchInputGroup.style.display = enabled ? 'block' : 'none';
+}
+
+function downloadFormHasContent() {
+    return Boolean(
+        elements.urlInput.value.trim()
+        || elements.batchUrls.value.trim()
+        || elements.userAgent.value.trim()
+        || elements.customHeaders.value.trim()
+        || elements.cookies.value.trim()
+        || elements.proxy.value.trim()
+    );
+}
+
+async function loadGroupList() {
+    elements.groupList.innerHTML = `
+    <div class="empty-state">
+      <span class="empty-icon">⏳</span>
+      <p>正在加载分组...</p>
+    </div>
+  `;
+
+    try {
+        const result = await API.getGroups();
+        if (!Array.isArray(result.groups)) {
+            throw new Error(result.error || '加载分组失败');
+        }
+        state.groups = result.groups;
+        renderGroupList();
+    } catch (error) {
+        state.groups = [];
+        elements.groupList.innerHTML = `
+      <div class="empty-state">
+        <span class="empty-icon">⚠️</span>
+        <p>加载分组失败：${escapeHtml(error.message)}</p>
+      </div>
+    `;
+    }
+}
+
+function renderGroupList() {
+    if (state.groups.length === 0) {
+        elements.groupList.innerHTML = `
+      <div class="empty-state">
+        <span class="empty-icon">🗂️</span>
+        <p>暂无历史分组<br><span class="help-text">批量下载后会自动生成组 ID</span></p>
+      </div>
+    `;
+        return;
+    }
+
+    elements.groupList.innerHTML = state.groups.map(group => {
+        const selected = group.groupId === state.selectedGroupId;
+        const meta = [
+            group.createdAt || '未知时间',
+            `${group.taskCount} 个任务`,
+            `${group.completed} 完成`
+        ];
+
+        if (group.failed > 0) meta.push(`${group.failed} 失败`);
+        if (group.active > 0) meta.push(`${group.active} 进行中`);
+
+        return `
+      <label class="group-option ${selected ? 'selected' : ''}" data-group-id="${escapeHtml(group.groupId)}">
+        <input type="radio" name="groupSelect" value="${escapeHtml(group.groupId)}" ${selected ? 'checked' : ''}>
+        <div class="group-option-main">
+          <div class="group-option-title">组 ${escapeHtml(group.groupId)}</div>
+          <div class="group-option-meta">${escapeHtml(meta.join(' · '))}</div>
+        </div>
+      </label>
+    `;
+    }).join('');
+}
+
+function updateGroupPreviewHint() {
+    const template = state.groupTemplate;
+
+    if (!template) {
+        elements.groupPreviewHint.textContent = '';
+        return;
+    }
+
+    let advancedText = '无高级选项';
+    if (state.groupIncludeAdvanced) {
+        advancedText = '包含 Headers / Cookies / 代理';
+    } else if (template.hasAdvanced) {
+        advancedText = '未导入 Headers / Cookies / 代理';
+    }
+
+    elements.groupPreviewHint.textContent = `将回填 ${template.urls.length} 个 URL；${advancedText}。`;
+}
+
+async function selectGroup(groupId) {
+    state.selectedGroupId = groupId;
+    state.groupTemplate = null;
+    state.groupTemplateBasic = null;
+    state.groupTemplateAdvanced = null;
+    state.groupIncludeAdvanced = false;
+
+    elements.groupAdvanced.checked = false;
+    elements.groupAdvanced.disabled = true;
+    elements.groupAdvancedRow.style.display = 'none';
+    elements.confirmGroupImportBtn.disabled = true;
+    elements.groupPreviewHint.textContent = '正在读取模板...';
+
+    renderGroupList();
+
+    try {
+        const result = await API.getGroupTemplate(groupId, false);
+        if (!result.success) {
+            throw new Error(result.error || '读取模板失败');
+        }
+
+        state.groupTemplate = result;
+        state.groupTemplateBasic = result;
+
+        const hasAdvanced = result.hasAdvanced === true;
+        elements.groupAdvancedRow.style.display = hasAdvanced ? 'flex' : 'none';
+        elements.groupAdvanced.disabled = !hasAdvanced;
+        elements.confirmGroupImportBtn.disabled = false;
+        updateGroupPreviewHint();
+    } catch (error) {
+        elements.confirmGroupImportBtn.disabled = true;
+        elements.groupPreviewHint.textContent = error.message;
+        showToast(error.message, 'error');
+    }
+}
+
+async function setGroupAdvanced(checked) {
+    if (!state.selectedGroupId || !state.groupTemplateBasic) return;
+
+    if (!checked) {
+        state.groupTemplate = state.groupTemplateBasic;
+        state.groupIncludeAdvanced = false;
+        elements.groupAdvanced.checked = false;
+        updateGroupPreviewHint();
+        return;
+    }
+
+    if (state.groupTemplateAdvanced) {
+        state.groupTemplate = state.groupTemplateAdvanced;
+        state.groupIncludeAdvanced = true;
+        elements.groupAdvanced.checked = true;
+        updateGroupPreviewHint();
+        return;
+    }
+
+    elements.groupAdvanced.disabled = true;
+
+    try {
+        const result = await API.getGroupTemplate(state.selectedGroupId, true);
+        if (!result.success) {
+            throw new Error(result.error || '读取高级选项失败');
+        }
+
+        state.groupTemplateAdvanced = result;
+        state.groupTemplate = result;
+        state.groupIncludeAdvanced = true;
+        elements.groupAdvanced.checked = true;
+        updateGroupPreviewHint();
+    } catch (error) {
+        state.groupTemplate = state.groupTemplateBasic;
+        state.groupIncludeAdvanced = false;
+        elements.groupAdvanced.checked = false;
+        updateGroupPreviewHint();
+        showToast(error.message, 'error');
+    } finally {
+        elements.groupAdvanced.disabled = false;
+    }
+}
+
+function applyTaskTemplate(template, includeAdvanced = false) {
+    const options = template.options || {};
+    const urls = Array.isArray(template.urls)
+        ? template.urls.filter(url => typeof url === 'string' && url)
+        : [];
+
+    if (urls.length === 0) {
+        showToast('模板中没有可用的 URL', 'error');
+        return;
+    }
+
+    const outputFormat = ['html', 'mhtml', 'zip'].includes(template.outputFormat)
+        ? template.outputFormat
+        : 'html';
+    elements.outputFormat.value = outputFormat;
+
+    elements.renderMode.value = options.useDynamicRendering !== false ? 'dynamic' : 'static';
+
+    const timeoutSeconds = Math.max(
+        5,
+        Math.min(120, Math.round((Number(options.timeout) || 30000) / 1000))
+    );
+    elements.timeout.value = timeoutSeconds;
+
+    const depth = Math.max(1, Math.min(5, Number(options.depth) || 1));
+    elements.depth.value = depth;
+
+    elements.includeImages.checked = options.includeImages !== false;
+    elements.includeCss.checked = options.includeCss !== false;
+    elements.includeJs.checked = options.includeJs !== false;
+    elements.convertLinks.checked = options.convertLinks !== false;
+
+    elements.userAgent.value = typeof options.userAgent === 'string' ? options.userAgent : '';
+
+    if (includeAdvanced) {
+        const headers = options.headers && typeof options.headers === 'object' && !Array.isArray(options.headers)
+            ? options.headers
+            : {};
+        const cookies = Array.isArray(options.cookies) ? options.cookies : [];
+
+        elements.customHeaders.value = Object.keys(headers).length
+            ? JSON.stringify(headers, null, 2)
+            : '';
+        elements.cookies.value = cookies.length
+            ? JSON.stringify(cookies, null, 2)
+            : '';
+        elements.proxy.value = typeof options.proxy === 'string' ? options.proxy : '';
+    } else {
+        elements.customHeaders.value = '';
+        elements.cookies.value = '';
+        elements.proxy.value = '';
+    }
+
+    if (urls.length === 1) {
+        setBatchMode(false);
+        elements.urlInput.value = urls[0];
+        elements.batchUrls.value = '';
+    } else {
+        setBatchMode(true);
+        elements.batchUrls.value = urls.join('\n');
+        elements.urlInput.value = '';
+    }
+
+    const advancedText = includeAdvanced
+        ? '（含高级选项）'
+        : '（未导入 Headers/Cookies/代理）';
+    showToast(`已回填 ${urls.length} 个 URL 和历史配置${advancedText}，请检查后开始下载`, 'success');
+}
+
+function openGroupImportModal() {
+    state.selectedGroupId = null;
+    state.groupTemplate = null;
+    state.groupTemplateBasic = null;
+    state.groupTemplateAdvanced = null;
+    state.groupIncludeAdvanced = false;
+
+    elements.groupAdvanced.checked = false;
+    elements.groupAdvanced.disabled = true;
+    elements.groupAdvancedRow.style.display = 'none';
+    elements.groupPreviewHint.textContent = '';
+    elements.confirmGroupImportBtn.disabled = true;
+    elements.groupModal.classList.add('active');
+
+    loadGroupList();
+}
+
+function closeGroupImportModal() {
+    elements.groupModal.classList.remove('active');
+}
+
+function importGroupTemplate() {
+    const template = state.groupTemplate;
+
+    if (!template || !Array.isArray(template.urls) || template.urls.length === 0) {
+        showToast('请先选择一个分组', 'warning');
+        return;
+    }
+
+    if (downloadFormHasContent()) {
+        const groupLabel = template.groupId ? `组 ${template.groupId}` : '该分组';
+        const confirmed = confirm(
+            `将用 ${groupLabel} 的 ${template.urls.length} 个 URL 和配置覆盖当前下载表单，是否继续？`
+        );
+        if (!confirmed) return;
+    }
+
+    applyTaskTemplate(template, state.groupIncludeAdvanced);
+    closeGroupImportModal();
 }
 
 // =====================
@@ -566,6 +889,20 @@ function initEventListeners() {
     elements.fileInput.addEventListener('change', handleFileImport);
     elements.startDownloadBtn.addEventListener('click', startDownload);
 
+    // Group import
+    elements.importGroupBtn.addEventListener('click', openGroupImportModal);
+    elements.closeGroupModal.addEventListener('click', closeGroupImportModal);
+    elements.cancelGroupImportBtn.addEventListener('click', closeGroupImportModal);
+    elements.confirmGroupImportBtn.addEventListener('click', importGroupTemplate);
+    elements.groupAdvanced.addEventListener('change', (e) => {
+        setGroupAdvanced(e.target.checked);
+    });
+    elements.groupList.addEventListener('change', (e) => {
+        if (e.target.name === 'groupSelect' && e.target.checked) {
+            selectGroup(e.target.value);
+        }
+    });
+
     // Tasks Tab
     elements.refreshTasksBtn.addEventListener('click', loadTasks);
 
@@ -586,6 +923,10 @@ function initEventListeners() {
     // Close modal on outside click
     elements.scheduleModal.addEventListener('click', (e) => {
         if (e.target === elements.scheduleModal) closeScheduleModal();
+    });
+
+    elements.groupModal.addEventListener('click', (e) => {
+        if (e.target === elements.groupModal) closeGroupImportModal();
     });
 
     // Auto-refresh tasks when on tasks tab

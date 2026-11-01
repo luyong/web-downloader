@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { taskDb, scheduleDb } from '../lib/db.js';
 import { downloadQueue } from '../lib/queue.js';
+import { buildTaskTemplate } from '../lib/task-template.js';
 import { createSchedule, updateSchedule, deleteSchedule, getAllSchedules, getScheduleById, cronPresets } from '../lib/scheduler.js';
 
 const router = express.Router();
@@ -21,6 +22,15 @@ async function ensureQueueInitialized() {
     }
 }
 
+function createGroupId() {
+    return `grp_${Date.now().toString(36)}_${uuidv4().slice(0, 8)}`;
+}
+
+function parseNonNegativeInt(value, fallback) {
+    const parsed = parseInt(value, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 // =====================
 // Download Task APIs
 // =====================
@@ -32,7 +42,7 @@ router.post('/download', async (req, res) => {
     try {
         await ensureQueueInitialized();
 
-        const { url, urls, options = {} } = req.body;
+        const { url, urls, options = {}, batch = false } = req.body;
 
         // Support single URL or array of URLs
         const urlList = urls || (url ? [url] : []);
@@ -41,6 +51,9 @@ router.post('/download', async (req, res) => {
             return res.status(400).json({ error: 'No URL provided' });
         }
 
+        // Only batch requests get a group id. A single task stays ungrouped.
+        const isBatch = batch === true || urlList.length > 1;
+        const groupId = isBatch ? createGroupId() : null;
         const tasks = [];
 
         for (const targetUrl of urlList) {
@@ -54,6 +67,7 @@ router.post('/download', async (req, res) => {
             const task = {
                 id: uuidv4(),
                 url: targetUrl,
+                groupId,
                 status: 'pending',
                 outputFormat: options.outputFormat || 'html',
                 options: {
@@ -78,6 +92,7 @@ router.post('/download', async (req, res) => {
 
         res.json({
             success: true,
+            groupId: tasks.length > 0 ? groupId : null,
             message: `Created ${tasks.length} download task(s)`,
             tasks
         });
@@ -98,6 +113,72 @@ router.get('/tasks', (req, res) => {
         res.json({
             tasks,
             queue: queueStatus
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * GET /api/groups - Get batch groups
+ */
+router.get('/groups', (req, res) => {
+    try {
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+        const offset = parseNonNegativeInt(req.query.offset, 0);
+        const groups = taskDb.getGroups(limit, offset).map(row => ({
+            groupId: row.group_id,
+            createdAt: row.created_at,
+            taskCount: row.task_count,
+            completed: row.completed || 0,
+            failed: row.failed || 0,
+            active: row.active || 0
+        }));
+
+        res.json({
+            groups,
+            ungroupedCount: taskDb.getUngroupedCount()
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * GET /api/groups/:groupId/template - Build a download template from a group
+ *
+ * Read-only: does not create tasks, enqueue downloads, or touch the database.
+ */
+router.get('/groups/:groupId/template', (req, res) => {
+    try {
+        const { groupId } = req.params;
+
+        if (!/^grp_[A-Za-z0-9_-]{1,100}$/.test(groupId)) {
+            return res.status(400).json({ error: 'Invalid group id' });
+        }
+
+        const tasks = taskDb.getByGroup(groupId);
+        if (tasks.length === 0) {
+            return res.status(404).json({ error: 'Group not found' });
+        }
+
+        const includeAdvanced = req.query.includeAdvanced === 'true'
+            || req.query.includeAdvanced === '1';
+        const result = buildTaskTemplate(tasks, { includeAdvanced });
+
+        if (!result.ok) {
+            const payload = {
+                error: result.error,
+                code: result.code
+            };
+            if (result.groups) payload.groups = result.groups;
+            if (result.taskId) payload.taskId = result.taskId;
+            return res.status(result.status || 400).json(payload);
+        }
+
+        res.json({
+            success: true,
+            ...result.template
         });
     } catch (error) {
         res.status(500).json({ error: error.message });

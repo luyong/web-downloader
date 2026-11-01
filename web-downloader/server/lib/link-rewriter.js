@@ -155,3 +155,36 @@ export function rewriteCssUrls(cssContent, baseUrl) {
         }
     });
 }
+
+const TARGET_URL_META_RE = /<meta\s+[^>]*name=["']TargetUrl["'][^>]*>/i;
+
+/**
+ * 在 <head> 内插入 <meta name="TargetUrl" content="原始下载地址">
+ * 使用字符串替换而非 cheerio，避免二次 DOM 往返改动原始代码
+ */
+export function injectTargetUrlMeta(html, sourceUrl) {
+    if (!html || !sourceUrl || TARGET_URL_META_RE.test(html)) {
+        return html;
+    }
+
+    const tag = `<meta name="TargetUrl" content="${escapeAttr(sourceUrl)}">`;
+
+    if (/<\/head\s*>/i.test(html)) {
+        return html.replace(/<\/head\s*>/i, `${tag}\n</head>`);
+    }
+    if (/<head[^>]*>/i.test(html)) {
+        return html.replace(/<head[^>]*>/i, (match) => `${match}\n${tag}`);
+    }
+    return `${tag}\n${html}`;
+}
+
+/**
+ * 转义 HTML 属性值
+ */
+function escapeAttr(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}

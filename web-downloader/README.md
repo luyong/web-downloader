@@ -8,6 +8,7 @@
 - **资源下载**：CSS、JS、图片、字体、图标、音视频，链接可改写为绝对地址。
 - **三种输出**：HTML 文件夹、MHTML 单文件、ZIP 压缩包。
 - **批量与队列**：单条 / 批量 URL，默认 3 并发，失败任务可重试。
+- **分组模板复用**：批量下载自动生成组 ID，可从历史分组回填 URL 和选项。
 - **定时任务**：cron 表达式，按计划创建下载任务。
 - **HTML 归档**：把已下载页面的 `index.html` 复制到按日期平铺的目录，方便批量收集源码。
 - **中文 UI**：无框架、无构建步骤，由 Express 直接托管。
@@ -35,6 +36,13 @@ npm start
 npm run dev
 ```
 
+历史任务归组（一次性；先停止服务）：
+
+```powershell
+npm run backfill-groups -- --dry-run   # 预览
+npm run backfill-groups -- --apply     # 写入，自动备份数据库
+```
+
 启动需要几秒钟（模块加载 + Playwright），端口出现前稍等。
 
 改端口：
@@ -57,6 +65,7 @@ PORT=8080 npm start
 1. **下载**
    - 输入 URL，点“添加”或“开始下载”。
    - 打开“批量模式”可每行一个 URL，或从 `.txt` / `.csv` 导入。
+   - 批量请求会自动生成组 ID；点“从历史分组导入”可回填历史 URL 和配置，不会自动开始下载。
    - 选择输出格式、渲染模式、超时、深度和资源开关。
    - “高级选项”支持 User-Agent、自定义 Headers、Cookies、代理。
 2. **任务**
@@ -88,6 +97,7 @@ server/downloads/<hostname>/<YYYY-MM-DD>/<uuid>/
 - `<uuid>` 由下载器生成，不是任务 id。
 - 每个任务按所选格式只生成其中一种产物。
 - 下载目录里的 `<YYYY-MM-DD>` 目前按 UTC 生成。
+- 输出的 HTML 会在 `</head>` 前注入 `<meta name="TargetUrl" content="原始下载地址">`（HTML / MHTML / ZIP 三种格式共用同一份 HTML），便于归档或离线页面自描述；已带该标签的页面不会重复注入。
 
 ### HTML 归档
 
@@ -132,12 +142,14 @@ Base URL：`http://localhost:3005/api`
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/download` | 创建下载任务 |
+| POST | `/download` | 创建下载任务；批量请求返回 `groupId` |
 | GET | `/tasks?limit=100` | 任务列表 + 队列状态 |
 | GET | `/tasks/:id` | 单个任务 |
 | POST | `/tasks/:id/retry` | 重试失败任务 |
 | DELETE | `/tasks/:id` | 删除任务及产物 |
 | GET | `/download/:id` | 下载已完成产物（仅文件格式） |
+| GET | `/groups?limit=50` | 历史批量分组列表 |
+| GET | `/groups/:groupId/template?includeAdvanced=false` | 按组生成回填模板（只读） |
 | POST | `/schedules` | 新建定时任务 |
 | GET | `/schedules` | 定时任务列表 + cron 预设 |
 | GET | `/schedules/:id` | 单个定时任务 |
@@ -202,6 +214,44 @@ HTML 格式的 `output_path` 是文件夹，`GET /api/download/:id` 会返回 40
 | `includeJs` | `true` | 是否下载 JS |
 | `convertLinks` | `true` | 相对链接转绝对 URL |
 | `depth` | `1` | 参数保留，实际只解析一层 |
+| `batch` | `false` | 为 `true` 时即使只有一个 URL 也生成组 ID |
+
+### 历史分组与模板复用
+
+批量请求（`urls` 多于一个，或 `batch: true`）会生成 `groupId`：
+
+```powershell
+$body = @{
+  urls   = @('https://example.com', 'https://example.org')
+  batch  = $true
+  options = @{ outputFormat = 'html'; useDynamicRendering = $false }
+} | ConvertTo-Json -Depth 5
+
+$result = Invoke-RestMethod 'http://localhost:3005/api/download' `
+  -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
+$result.groupId
+```
+
+查询分组和模板：
+
+```powershell
+Invoke-RestMethod 'http://localhost:3005/api/groups'
+
+# includeAdvanced=false 不回填 Headers / Cookies / 代理
+Invoke-RestMethod "http://localhost:3005/api/groups/$($result.groupId)/template?includeAdvanced=false"
+```
+
+模板接口只读：不会创建任务、不会入队、不会修改产物。  
+`includeAdvanced=true` 时会校验整组高级配置是否一致，不一致返回 `409 MIXED_OPTIONS`。
+
+历史任务如果还没有 `group_id`，停止服务后执行一次归组脚本；默认按 60 秒时间窗口和相同 options 聚类：
+
+```powershell
+npm run backfill-groups -- --dry-run
+npm run backfill-groups -- --apply
+```
+
+默认跳过单任务组；需要把单个任务也单独成组时加 `--include-singles`。`--window-seconds <秒>` 可调整聚类窗口。
 
 ### 定时任务
 

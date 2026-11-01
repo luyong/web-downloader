@@ -40,6 +40,7 @@ export async function initDb() {
       output_path TEXT,
       error TEXT,
       options TEXT,
+      group_id TEXT,
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now')),
       completed_at TEXT
@@ -85,6 +86,16 @@ export async function initDb() {
       message TEXT,
       FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE CASCADE
     )
+  `);
+
+    // Lightweight migration: batch group id on tasks
+    const taskColumns = queryAll('PRAGMA table_info(tasks)');
+    if (!taskColumns.some(column => column.name === 'group_id')) {
+        db.run('ALTER TABLE tasks ADD COLUMN group_id TEXT');
+    }
+    db.run(`
+    CREATE INDEX IF NOT EXISTS idx_tasks_group
+    ON tasks(group_id, created_at)
   `);
 
     saveDb();
@@ -139,9 +150,16 @@ function runSql(sql, params = []) {
 export const taskDb = {
     create(task) {
         runSql(`
-      INSERT INTO tasks (id, url, status, output_format, options)
-      VALUES (?, ?, ?, ?, ?)
-    `, [task.id, task.url, task.status || 'pending', task.outputFormat || 'html', JSON.stringify(task.options || {})]);
+      INSERT INTO tasks (id, url, status, output_format, options, group_id)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `, [
+            task.id,
+            task.url,
+            task.status || 'pending',
+            task.outputFormat || 'html',
+            JSON.stringify(task.options || {}),
+            task.groupId || null
+        ]);
         return this.getById(task.id);
     },
 
@@ -155,6 +173,45 @@ export const taskDb = {
 
     getAll(limit = 100) {
         const rows = queryAll('SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?', [limit]);
+        return rows.map(row => {
+            if (row.options) {
+                try { row.options = JSON.parse(row.options); } catch { }
+            }
+            return row;
+        });
+    },
+
+    getGroups(limit = 50, offset = 0) {
+        const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+        const safeOffset = Math.max(0, Number(offset) || 0);
+        return queryAll(`
+      SELECT
+        group_id,
+        MIN(created_at) AS created_at,
+        COUNT(*) AS task_count,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+        SUM(CASE WHEN status IN ('pending', 'running') THEN 1 ELSE 0 END) AS active
+      FROM tasks
+      WHERE group_id IS NOT NULL
+      GROUP BY group_id
+      ORDER BY MIN(created_at) DESC
+      LIMIT ? OFFSET ?
+    `, [safeLimit, safeOffset]);
+    },
+
+    getUngroupedCount() {
+        const row = queryOne('SELECT COUNT(*) AS count FROM tasks WHERE group_id IS NULL');
+        return row ? row.count : 0;
+    },
+
+    getByGroup(groupId) {
+        const rows = queryAll(`
+      SELECT * FROM tasks
+      WHERE group_id = ?
+      ORDER BY created_at ASC, rowid ASC
+    `, [groupId]);
+
         return rows.map(row => {
             if (row.options) {
                 try { row.options = JSON.parse(row.options); } catch { }

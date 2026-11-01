@@ -85,6 +85,12 @@
               </div>
             </div>
 
+            <!-- Group Import -->
+            <div class="group-import-row">
+              <button class="btn btn-outline" id="importGroupBtn">🗂️ 从历史分组导入</button>
+              <span class="help-text">选择历史批量任务，回填 URL 和配置；不会自动开始下载</span>
+            </div>
+
             <!-- Download Options -->
             <div class="options-section">
               <h3 class="section-title">下载选项</h3>
@@ -167,6 +173,36 @@
               <span class="btn-icon">▶️</span>
               开始下载
             </button>
+          </div>
+
+          <!-- Import From Group Modal -->
+          <div class="modal" id="groupModal">
+            <div class="modal-content glass">
+              <div class="modal-header">
+                <h3>从历史分组导入</h3>
+                <button class="modal-close" id="closeGroupModal">×</button>
+              </div>
+              <div class="modal-body">
+                <p class="help-text group-help-text">
+                  选择一个批量下载组，把 URL 和配置回填到当前表单。不会自动开始下载。
+                </p>
+                <div class="group-list" id="groupList">
+                  <div class="empty-state">
+                    <span class="empty-icon">🗂️</span>
+                    <p>暂无历史分组</p>
+                  </div>
+                </div>
+                <label class="checkbox-label group-advanced-row" id="groupAdvancedRow" style="display: none;">
+                  <input type="checkbox" id="groupAdvanced">
+                  <span>包含高级选项（Headers / Cookies / 代理）</span>
+                </label>
+                <p class="help-text" id="groupPreviewHint"></p>
+              </div>
+              <div class="modal-footer">
+                <button class="btn btn-outline" id="cancelGroupImportBtn">取消</button>
+                <button class="btn btn-primary" id="confirmGroupImportBtn" disabled>导入配置</button>
+              </div>
+            </div>
           </div>
         </section>
 

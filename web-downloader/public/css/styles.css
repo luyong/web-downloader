@@ -788,6 +788,91 @@ select {
   margin-top: var(--spacing-xs);
 }
 
+/* Group import */
+.group-import-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+}
+
+.group-import-row .help-text {
+  margin-top: 0;
+}
+
+.group-help-text {
+  margin: 0 0 var(--spacing-md);
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: var(--spacing-md);
+}
+
+.group-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.group-option:hover {
+  background: var(--bg-glass);
+  border-color: var(--accent-primary);
+}
+
+.group-option.selected {
+  border-color: var(--accent-primary);
+  background: var(--bg-glass);
+}
+
+.group-option input[type="radio"] {
+  margin-top: 3px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.group-option-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.group-option-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.group-option-meta {
+  margin-top: var(--spacing-xs);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.group-option-error {
+  color: var(--error);
+}
+
+.group-advanced-row {
+  margin: var(--spacing-md) 0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 /* Toast Notifications */
 .toast-container {
   position: fixed;

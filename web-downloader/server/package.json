@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "archive": "node scripts/archive-downloads.js"
+    "archive": "node scripts/archive-downloads.js",
+    "backfill-groups": "node scripts/backfill-groups.js"
   },
   "dependencies": {
     "express": "^4.18.2",
